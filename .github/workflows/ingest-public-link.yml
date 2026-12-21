@@ -1,0 +1,58 @@
+name: Ingest Public Link (Playwright)
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Public link to read (e.g. https://share.gemini.google/...)"
+        required: true
+        type: string
+      archive_drive:
+        description: "Archive full conversation/research as a Google Doc in Drive"
+        required: false
+        default: false
+        type: boolean
+      send_chat:
+        description: "Post summary card to Google Chat Webhook"
+        required: false
+        default: false
+        type: boolean
+      create_task:
+        description: "Create a Google Task with summary and links"
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: "Preview extracted Markdown and payloads without posting to Google APIs"
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install Python dependencies with Playwright
+        run: uv sync --frozen --extra browser
+      - name: Install Chromium for Playwright
+        run: uv run playwright install chromium
+      - name: Extract public link and route to Workspace
+        env:
+          LINK_URL: ${{ inputs.url }}
+          ARCHIVE_DRIVE: ${{ inputs.archive_drive }}
+          SEND_CHAT: ${{ inputs.send_chat }}
+          CREATE_TASK: ${{ inputs.create_task }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          GOOGLE_CHAT_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_WEBHOOK_URL }}
+          GOOGLE_DRIVE_ACCESS_TOKEN: ${{ secrets.GOOGLE_DRIVE_ACCESS_TOKEN }}
+          GOOGLE_DRIVE_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_FOLDER_ID }}
+          GOOGLE_TASKS_ACCESS_TOKEN: ${{ secrets.GOOGLE_TASKS_ACCESS_TOKEN }}
+        run: |
+          args=(send "$LINK_URL" --render-js auto)
+          if [ "$ARCHIVE_DRIVE" = "true" ]; then args+=(--drive); fi
+          if [ "$SEND_CHAT" = "true" ]; then args+=(--chat); fi
+          if [ "$CREATE_TASK" = "true" ]; then args+=(--task); fi
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          uv run python -m public_link_enable "${args[@]}"

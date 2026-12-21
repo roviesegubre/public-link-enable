@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from public_link_enable.google_chat import handle_chat_event, send_to_google_chat
+from public_link_enable.google_drive import archive_to_google_drive_doc
 from public_link_enable.google_tasks import create_google_task
 from public_link_enable.reader import PublicLinkDocument, PublicLinkError, read_public_link
 
@@ -17,9 +18,11 @@ def create_handler(
     *,
     chat_webhook_url: str | None = None,
     tasks_access_token: str | None = None,
+    drive_access_token: str | None = None,
+    drive_folder_id: str | None = None,
     tasklist_id: str = "@default",
 ) -> type[BaseHTTPRequestHandler]:
-    """Create an HTTP request handler configured with optional Google Chat and Tasks targets."""
+    """Create an HTTP request handler configured with optional Drive, Chat, and Tasks targets."""
 
     class PublicLinkRequestHandler(BaseHTTPRequestHandler):
         def _send_json(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
@@ -49,7 +52,11 @@ def create_handler(
                 return
 
             if self.path == "/google-chat/events":
-                token = tasks_access_token or os.environ.get("GOOGLE_TASKS_ACCESS_TOKEN", "")
+                token = (
+                    tasks_access_token
+                    or os.environ.get("GOOGLE_TASKS_ACCESS_TOKEN")
+                    or os.environ.get("GOOGLE_ACCESS_TOKEN", "")
+                )
 
                 def _maybe_create_task(doc: PublicLinkDocument) -> dict[str, Any] | None:
                     if not token:
@@ -65,23 +72,44 @@ def create_handler(
                 if not url:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Missing 'url' field"})
                     return
+                render_js = str(body.get("render_js") or "auto")
+                if render_js not in {"auto", "always", "never"}:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid 'render_js' value"})
+                    return
                 try:
-                    doc = read_public_link(url)
+                    doc = read_public_link(url, render_js=render_js)  # type: ignore[arg-type]
                 except PublicLinkError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                     return
 
                 result: dict[str, Any] = {"document": doc.to_dict()}
+                archive_drive = bool(body.get("archive_drive", False))
                 send_chat = bool(body.get("send_chat", False))
                 create_task = bool(body.get("create_task", False))
 
+                if archive_drive:
+                    d_token = (
+                        drive_access_token
+                        or os.environ.get("GOOGLE_DRIVE_ACCESS_TOKEN")
+                        or os.environ.get("GOOGLE_ACCESS_TOKEN", "")
+                    )
+                    folder = body.get("drive_folder_id") or drive_folder_id
+                    result["drive"] = archive_to_google_drive_doc(
+                        d_token, doc, folder_id=str(folder) if folder else None
+                    )
+
                 if create_task:
-                    token = tasks_access_token or os.environ.get("GOOGLE_TASKS_ACCESS_TOKEN", "")
+                    token = (
+                        tasks_access_token
+                        or os.environ.get("GOOGLE_TASKS_ACCESS_TOKEN")
+                        or os.environ.get("GOOGLE_ACCESS_TOKEN", "")
+                    )
                     result["task"] = create_google_task(
                         token,
                         doc,
                         tasklist_id=str(body.get("tasklist_id") or tasklist_id),
                         due=body.get("due"),
+                        drive_doc=result.get("drive"),
                     )
 
                 if send_chat:
@@ -90,6 +118,7 @@ def create_handler(
                         webhook,
                         doc,
                         task_created=result.get("task"),
+                        drive_doc=result.get("drive"),
                     )
 
                 self._send_json(HTTPStatus.OK, result)

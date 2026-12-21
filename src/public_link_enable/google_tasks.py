@@ -19,6 +19,7 @@ def build_google_task_payload(
     doc: PublicLinkDocument,
     *,
     due: str | None = None,
+    drive_doc: dict[str, Any] | None = None,
     max_notes_chars: int = 8000,
 ) -> dict[str, Any]:
     """Build a Google Tasks API v1 Task resource from a PublicLinkDocument."""
@@ -26,6 +27,8 @@ def build_google_task_payload(
         f"Source: {doc.url}",
         f"Type: {doc.source_type}",
     ]
+    if drive_doc and drive_doc.get("webViewLink"):
+        lines.append(f"Full Archive (Google Doc): {drive_doc['webViewLink']}")
     if doc.excerpt:
         lines.extend(["", "Summary:", doc.excerpt])
     if doc.action_items:
@@ -53,6 +56,7 @@ def create_google_task(
     *,
     tasklist_id: str = "@default",
     due: str | None = None,
+    drive_doc: dict[str, Any] | None = None,
     poster: JSONPoster | None = None,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
@@ -63,7 +67,7 @@ def create_google_task(
 
     encoded_list = quote(tasklist_id, safe="@")
     endpoint = f"{GOOGLE_TASKS_API_BASE}/lists/{encoded_list}/tasks"
-    payload = build_google_task_payload(doc, due=due)
+    payload = build_google_task_payload(doc, due=due, drive_doc=drive_doc)
     headers = {"Authorization": f"Bearer {token}"}
     active_poster = poster or default_json_poster
     return active_poster(endpoint, payload, headers, timeout)
