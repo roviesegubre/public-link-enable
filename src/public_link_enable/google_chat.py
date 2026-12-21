@@ -50,6 +50,7 @@ def build_chat_card_payload(
     doc: PublicLinkDocument,
     *,
     task_created: dict[str, Any] | None = None,
+    drive_doc: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a Google Chat Card v2 payload for a public link document."""
     widgets: list[dict[str, Any]] = []
@@ -91,18 +92,21 @@ def build_chat_card_payload(
             }
         )
 
-    widgets.append(
+    buttons: list[dict[str, Any]] = [
         {
-            "buttonList": {
-                "buttons": [
-                    {
-                        "text": "Open Public Link",
-                        "onClick": {"openLink": {"url": doc.url}},
-                    }
-                ]
-            }
+            "text": "Open Public Link",
+            "onClick": {"openLink": {"url": doc.url}},
         }
-    )
+    ]
+    if drive_doc and drive_doc.get("webViewLink"):
+        buttons.append(
+            {
+                "text": "Open Full Google Doc",
+                "onClick": {"openLink": {"url": str(drive_doc["webViewLink"])}},
+            }
+        )
+
+    widgets.append({"buttonList": {"buttons": buttons}})
 
     subtitle = doc.source_type.replace("_", " ").title()
     return {
@@ -127,6 +131,7 @@ def send_to_google_chat(
     doc: PublicLinkDocument,
     *,
     task_created: dict[str, Any] | None = None,
+    drive_doc: dict[str, Any] | None = None,
     poster: JSONPoster | None = None,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
@@ -135,7 +140,7 @@ def send_to_google_chat(
         raise PublicLinkError(
             "Google Chat webhook URL must start with https://chat.googleapis.com/"
         )
-    payload = build_chat_card_payload(doc, task_created=task_created)
+    payload = build_chat_card_payload(doc, task_created=task_created, drive_doc=drive_doc)
     active_poster = poster or default_json_poster
     return active_poster(webhook_url, payload, {}, timeout)
 
@@ -144,6 +149,7 @@ def handle_chat_event(
     event: dict[str, Any],
     *,
     fetcher: Fetcher | None = None,
+    browser_fetcher: Fetcher | None = None,
     on_document: Callable[[PublicLinkDocument], dict[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     """Handle an incoming Google Chat App event by reading the first public link in the message."""
@@ -153,13 +159,13 @@ def handle_chat_event(
     if not urls:
         return {
             "text": (
-                "Paste a public link (such as a shared chat, Google Doc, or research article) "
-                "and I will read it and summarize it here."
+                "Paste a public link (such as a shared Gemini chat, Google Doc, or research "
+                "article) and I will read it and summarize it here."
             )
         }
 
     try:
-        doc = read_public_link(urls[0], fetcher=fetcher)
+        doc = read_public_link(urls[0], fetcher=fetcher, browser_fetcher=browser_fetcher)
     except PublicLinkError as exc:
         return {"text": f"Could not read public link: {exc}"}
 
