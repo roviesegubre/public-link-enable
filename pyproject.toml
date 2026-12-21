@@ -1,10 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "public-link-enable"
-version = "0.1.0"
-description = "Starter public repository for public-link-enable"
+version = "0.3.0"
+description = "Public link reader and Google Drive/Chat/Tasks bridge"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
+
+[project.scripts]
+public-link-enable = "public_link_enable.cli:main"
 
 [project.optional-dependencies]
 browser = [
@@ -16,6 +23,9 @@ dev = [
     "pytest>=8.0",
     "ruff>=0.8",
 ]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/public_link_enable"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
