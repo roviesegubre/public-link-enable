@@ -1,53 +1,45 @@
 # public-link-enable
 
-Bridge that reads public share and research links—including **JavaScript-rendered Gemini share links (`https://share.gemini.google/...`)**, ChatGPT/Claude shares, public Google Docs, GitHub pages, and arXiv/web articles—and routes them into **Google Drive (full Google Doc archive)**, **Google Chat**, and **Google Tasks**.
+Capture full multi-turn **Gemini conversations** (including `https://share.gemini.google/...` links), ChatGPT/Claude shares, and long research pages—and send them cleanly into **Google Drive (full Google Doc archive)**, **Google Tasks**, and **Google Chat** with **zero expiring Google OAuth tokens**.
 
-## Why Playwright + Google Drive?
+## Recommended Setup (Zero OAuth Secrets, Works on `share.gemini.google`)
 
-- `share.gemini.google/...` redirects to an Angular/Wiz app (`gemini.google.com/share/...`) whose conversation text is rendered **client-side in JavaScript**. Plain HTTP fetchers (`urllib`, `curl`, Apps Script `UrlFetchApp`) only see the empty shell.
-- **Playwright headless Chromium (`browser_fetcher.py`)** renders the page, extracts the full User/Gemini conversation turns into clean Markdown, and preserves long threads.
-- **Google Drive archiving (`google_drive.py`)** saves the full Markdown as a native **Google Doc** so long conversations never hit Google Tasks' 8,192-character limit and can be read natively by other Gemini chats, Gemini Tasks, and NotebookLM.
+Because `share.gemini.google/...` requires a signed-in Google browser session, the cleanest architecture runs capture inside your already-signed-in browser and posts directly to your own **Google Apps Script Web App**:
 
-## Quick Start (Python + Playwright)
+### Step 1: Deploy the Google Apps Script Web App (`apps_script/Code.gs`)
+1. Open [script.google.com](https://script.google.com) → **New project**.
+2. Paste `apps_script/Code.gs` into `Code.gs`.
+3. In the left sidebar, click **Services (+)** and add **Google Tasks API** (`Tasks`).
+4. (Optional) Open **Project Settings → Script Properties** and add:
+   - `BRIDGE_SHARED_SECRET` — any random passphrase to protect your Web App URL.
+   - `GOOGLE_DRIVE_FOLDER_ID` — target Drive folder ID for archived Google Docs.
+   - `GOOGLE_CHAT_WEBHOOK_URL` — Space Incoming Webhook URL if you also want Google Chat cards.
+   - `GOOGLE_TASKS_LIST_ID` — defaults to `@default`.
+5. Click **Deploy → New deployment → Web app**:
+   - **Execute as:** `Me`
+   - **Who has access:** `Anyone` (protected by `BRIDGE_SHARED_SECRET`)
+6. Copy the deployed `https://script.google.com/macros/s/.../exec` URL.
+
+### Step 2: Capture Any Signed-In Conversation in 1 Click
+- **Chrome Extension (recommended on desktop):** Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `browser_capture/chrome_extension/`. Open any Gemini chat or `share.gemini.google` link, click the extension, paste your Web App URL once, and click **Capture & Send to Workspace**.
+- **1-Click Bookmarklet (desktop or mobile Chrome):** Open `browser_capture/bookmarklet.html` in your browser, paste your Web App URL, and drag **Send to Workspace** to your bookmarks bar (or copy the code into a mobile bookmark).
+
+Each capture automatically:
+1. Saves the **full multi-turn conversation** as a native **Google Doc** in your Drive (so other Gemini chats, Gemini Tasks, and NotebookLM can read it natively with no 8 KB truncation).
+2. Creates a **Google Task** with the summary, detected action items, original URL, and **Google Doc link**.
+3. Posts a **Google Chat Card v2** (when `GOOGLE_CHAT_WEBHOOK_URL` is configured) with **Open Public Link** and **Open Full Google Doc** buttons.
+
+## Python CLI / Webhook Server (Static Links & Automations)
 
 ```bash
 uv sync --extra browser
-uv run playwright install chromium   # skip if system chromium/google-chrome is installed
 uv run ruff check .
 uv run ruff format --check .
 uv run pytest
+node --test tests/test_browser_capture.mjs
 ```
-
-### CLI Usage
-
-Read a `share.gemini.google` link and print clean Markdown:
 
 ```bash
-uv run python -m public_link_enable read "https://share.gemini.google/me3qRX5WK5oo" --markdown
+uv run public-link-enable read "https://docs.google.com/document/d/<id>/edit" --markdown
+uv run public-link-enable send "https://example.com/research" --drive --chat --task --dry-run
 ```
-
-Preview the Google Drive Markdown + Google Chat Card v2 + Google Tasks payloads without sending anything:
-
-```bash
-uv run python -m public_link_enable send "https://share.gemini.google/me3qRX5WK5oo" --drive --chat --task --dry-run
-```
-
-Archive the full conversation to Google Drive, post a summary card to Google Chat (with an **Open Full Google Doc** button), and create a Google Task:
-
-```bash
-export GOOGLE_DRIVE_ACCESS_TOKEN="ya29...."
-export GOOGLE_DRIVE_FOLDER_ID="your_folder_id"   # optional
-export GOOGLE_TASKS_ACCESS_TOKEN="ya29...."
-export GOOGLE_CHAT_WEBHOOK_URL="https://chat.googleapis.com/v1/spaces/..."
-
-uv run python -m public_link_enable send "https://share.gemini.google/me3qRX5WK5oo" \
-  --drive --chat --task --due 2026-12-31
-```
-
-## Run on Demand from GitHub Actions (No Server Required)
-
-Open **Actions → Ingest Public Link (Playwright) → Run workflow** in GitHub, paste any `https://share.gemini.google/...` URL, and run it in `dry_run` mode first or with repository secrets (`GOOGLE_CHAT_WEBHOOK_URL`, `GOOGLE_DRIVE_ACCESS_TOKEN`, `GOOGLE_TASKS_ACCESS_TOKEN`) configured.
-
-## Google Apps Script Companion (`apps_script/Code.gs`)
-
-For static public links and public Google Docs, `apps_script/Code.gs` provides a $0 native Google Workspace option using `UrlFetchApp`, Advanced `Tasks`, and Google Chat webhooks/apps. (Note: Apps Script cannot execute JavaScript for `share.gemini.google` links—use the Python + Playwright bridge or GitHub Actions workflow for those.)

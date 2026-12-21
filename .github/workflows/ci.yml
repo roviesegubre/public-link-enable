@@ -15,3 +15,10 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node -e 'new (require("vm").Script)(require("fs").readFileSync("apps_script/Code.gs", "utf8")); console.log("Code.gs syntax OK")'
+      - run: node --check browser_capture/chrome_extension/content.js
+      - run: node --check browser_capture/chrome_extension/popup.js
+      - run: node --test tests/test_browser_capture.mjs

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Public Link Enable — 1-Click Bookmarklet Builder</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        max-width: 680px;
+        margin: 36px auto;
+        padding: 0 18px;
+        color: #1f2937;
+        line-height: 1.5;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 10px 12px;
+        margin: 6px 0 14px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 14px;
+      }
+      .btn {
+        display: inline-block;
+        padding: 10px 16px;
+        background: #1a73e8;
+        color: #fff;
+        text-decoration: none;
+        border-radius: 8px;
+        font-weight: 600;
+        margin-right: 10px;
+        cursor: grab;
+        border: 0;
+      }
+      .btn-secondary {
+        background: #334155;
+        cursor: pointer;
+      }
+      textarea {
+        width: 100%;
+        height: 120px;
+        margin-top: 12px;
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        padding: 10px;
+        box-sizing: border-box;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Public Link Enable — Bookmarklet Builder</h1>
+    <p>
+      Paste your deployed <strong>Google Apps Script Web App URL</strong> below, then drag the
+      button to your bookmarks bar (or copy the code into a mobile Chrome bookmark). Click it on any
+      signed-in Gemini conversation or research page to archive the full thread to Google Drive,
+      Google Tasks, and Google Chat.
+    </p>
+
+    <label for="endpoint"><strong>Apps Script Web App URL</strong></label>
+    <input id="endpoint" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+
+    <label for="secret"><strong>Shared Secret (optional, matches BRIDGE_SHARED_SECRET)</strong></label>
+    <input id="secret" type="text" placeholder="Leave blank if not set" />
+
+    <div>
+      <a id="bookmarklet-link" class="btn" href="#">Send to Workspace</a>
+      <button id="copy-btn" class="btn btn-secondary" type="button">Copy Bookmarklet Code</button>
+    </div>
+
+    <textarea id="code-out" readonly></textarea>
+
+    <script>
+      const endpointEl = document.getElementById('endpoint');
+      const secretEl = document.getElementById('secret');
+      const linkEl = document.getElementById('bookmarklet-link');
+      const outEl = document.getElementById('code-out');
+      const copyBtn = document.getElementById('copy-btn');
+
+      function buildBookmarklet(endpoint, secret) {
+        const fn = function (ENDPOINT, SECRET) {
+          const readText = (n) =>
+            n
+              ? (n.innerText || n.textContent || '')
+                  .split(/\r?\n/)
+                  .map((l) => l.replace(/\s+/g, ' ').trim())
+                  .filter(Boolean)
+                  .join('\n')
+              : '';
+          const gNodes = Array.from(document.querySelectorAll('user-query, model-response'));
+          let turns = gNodes
+            .map((n) => ({
+              role: n.tagName.toLowerCase() === 'user-query' ? 'User' : 'Gemini',
+              text: readText(n)
+            }))
+            .filter((t) => t.text);
+          if (!turns.length) {
+            turns = Array.from(document.querySelectorAll('[data-message-author-role]'))
+              .map((n) => ({
+                role: n.getAttribute('data-message-author-role') === 'user' ? 'User' : 'Assistant',
+                text: readText(n)
+              }))
+              .filter((t) => t.text);
+          }
+          const content = turns.length
+            ? turns.map((t) => '### ' + t.role + '\n\n' + t.text).join('\n\n')
+            : readText(document.querySelector('main') || document.querySelector('article') || document.body);
+          const h1 = readText(document.querySelector('h1'));
+          const title = (h1 || document.title || location.href).replace(/\s+/g, ' ').trim().slice(0, 200);
+          const payload = {
+            secret: SECRET,
+            url: location.href,
+            sourceType: location.hostname.includes('gemini') ? 'gemini_share' : 'web_article',
+            title,
+            excerpt: content.replace(/\s+/g, ' ').trim().slice(0, 500),
+            turns,
+            content,
+            createDriveDoc: true,
+            createTask: true,
+            sendChat: true
+          };
+          fetch(ENDPOINT, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          })
+            .then(() => alert('Sent "' + title + '" (' + turns.length + ' turns) to Google Workspace!'))
+            .catch((e) => alert('Send failed: ' + e));
+        };
+        return (
+          'javascript:(' +
+          fn.toString() +
+          ')(' +
+          JSON.stringify(endpoint) +
+          ',' +
+          JSON.stringify(secret) +
+          ');'
+        );
+      }
+
+      function update() {
+        const ep = endpointEl.value.trim() || 'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec';
+        const sec = secretEl.value.trim();
+        const code = buildBookmarklet(ep, sec);
+        linkEl.href = code;
+        outEl.value = code;
+      }
+
+      endpointEl.addEventListener('input', update);
+      secretEl.addEventListener('input', update);
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(outEl.value);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => (copyBtn.textContent = 'Copy Bookmarklet Code'), 1500);
+      });
+      update();
+    </script>
+  </body>
+</html>
