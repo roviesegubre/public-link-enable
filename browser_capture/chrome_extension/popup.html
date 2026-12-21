@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Public Link Enable</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        width: 340px;
+        margin: 0;
+        padding: 14px;
+        color: #1f2937;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0 0 10px;
+      }
+      label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        margin: 8px 0 4px;
+      }
+      input[type="url"],
+      input[type="password"] {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 7px 8px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font-size: 12px;
+      }
+      .checks {
+        display: flex;
+        gap: 12px;
+        margin: 10px 0;
+        font-size: 12px;
+      }
+      .checks label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-weight: 500;
+        margin: 0;
+      }
+      button {
+        width: 100%;
+        padding: 9px 12px;
+        border: 0;
+        border-radius: 6px;
+        background: #1a73e8;
+        color: #fff;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+      #preview {
+        margin: 8px 0;
+        padding: 8px;
+        border-radius: 6px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        font-size: 12px;
+      }
+      #status {
+        margin-top: 10px;
+        font-size: 12px;
+        line-height: 1.4;
+        word-break: break-word;
+      }
+      a {
+        color: #1a73e8;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Send to Google Workspace</h1>
+    <div id="preview">Reading active tab…</div>
+
+    <label for="endpoint">Apps Script Web App URL</label>
+    <input id="endpoint" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+
+    <label for="secret">Shared Secret (optional)</label>
+    <input id="secret" type="password" placeholder="Matches BRIDGE_SHARED_SECRET" />
+
+    <div class="checks">
+      <label><input id="opt-drive" type="checkbox" checked /> Drive Doc</label>
+      <label><input id="opt-task" type="checkbox" checked /> Google Task</label>
+      <label><input id="opt-chat" type="checkbox" checked /> Google Chat</label>
+    </div>
+
+    <button id="send-btn" type="button">Capture &amp; Send to Workspace</button>
+    <div id="status"></div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

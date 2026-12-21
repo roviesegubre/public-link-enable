@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Public Link Enable — Gemini & Research to Workspace",
+  "version": "0.4.0",
+  "description": "Capture full multi-turn Gemini chats, share links, and research pages into Google Drive Docs, Google Tasks, and Google Chat.",
+  "permissions": ["activeTab", "storage"],
+  "host_permissions": ["https://script.google.com/*", "https://script.googleusercontent.com/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Send conversation to Workspace"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*", "http://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
