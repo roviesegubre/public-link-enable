@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import os
-import shutil
 from collections.abc import Sequence
 
 from public_link_enable.reader import (
     DEFAULT_TIMEOUT_SECONDS,
-    DEFAULT_USER_AGENT,
     FetchedResponse,
     PublicLinkError,
 )
@@ -37,14 +35,10 @@ DEFAULT_READY_SELECTORS: tuple[str, ...] = (
 
 
 def find_chromium_executable() -> str | None:
-    """Locate a pre-installed Chromium/Chrome binary if present on the host."""
+    """Return an explicit CHROMIUM_EXECUTABLE_PATH override if configured."""
     env_path = os.environ.get("CHROMIUM_EXECUTABLE_PATH")
     if env_path and os.path.exists(env_path):
         return env_path
-    for candidate in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable"):
-        found = shutil.which(candidate)
-        if found:
-            return found
     return None
 
 
@@ -53,7 +47,7 @@ def fetch_with_playwright(
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
     *,
     ready_selectors: Sequence[str] = DEFAULT_READY_SELECTORS,
-    settle_ms: int = 1500,
+    settle_ms: int = 2500,
     executable_path: str | None = None,
 ) -> FetchedResponse:
     """Render a public URL in headless Chromium via Playwright and return the hydrated HTML."""
@@ -66,11 +60,15 @@ def fetch_with_playwright(
             "Install it with: uv sync --extra browser"
         ) from exc
 
-    timeout_ms = max(5, timeout) * 1000
+    nav_timeout_ms = max(45, timeout) * 1000
     chrome_path = executable_path or find_chromium_executable()
     launch_kwargs: dict[str, object] = {
         "headless": True,
-        "args": ["--no-sandbox", "--disable-dev-shm-usage"],
+        "args": [
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--disable-blink-features=AutomationControlled",
+        ],
     }
     if chrome_path:
         launch_kwargs["executable_path"] = chrome_path
@@ -80,20 +78,24 @@ def fetch_with_playwright(
             browser = playwright.chromium.launch(**launch_kwargs)
             try:
                 context = browser.new_context(
-                    user_agent=DEFAULT_USER_AGENT,
                     viewport={"width": 1280, "height": 900},
+                    locale="en-US",
                 )
                 page = context.new_page()
-                response = page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+                response = page.goto(url, wait_until="commit", timeout=nav_timeout_ms)
                 try:
-                    page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 15000))
+                    page.wait_for_load_state("domcontentloaded", timeout=min(nav_timeout_ms, 25000))
+                except PlaywrightTimeoutError:
+                    pass
+                try:
+                    page.wait_for_load_state("networkidle", timeout=15000)
                 except PlaywrightTimeoutError:
                     pass
 
                 combined_selector = ", ".join(ready_selectors)
                 if combined_selector:
                     try:
-                        page.wait_for_selector(combined_selector, timeout=min(timeout_ms, 10000))
+                        page.wait_for_selector(combined_selector, timeout=15000)
                     except PlaywrightTimeoutError:
                         pass
 
